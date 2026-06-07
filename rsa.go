@@ -9,10 +9,17 @@ import (
 
 func main() {
 	keypair := genKeyPair()
+	number := rand.IntN(1000)
+	
 	fmt.Println("Key prime product: " + strconv.FormatInt(keypair.public.primes, 10))
 	fmt.Println("Public key: " + strconv.FormatInt(keypair.public.expo, 10))
 	fmt.Println("Private key: " + strconv.FormatInt(keypair.private.expo, 10))
 
+	fmt.Println("Number to encrypt: " + strconv.Itoa(number))
+	encrypted := modExp(int64(number), keypair.public.expo, keypair.public.primes)
+	fmt.Println("Number encrypted: " + strconv.Itoa(int(encrypted)))
+	decrypted := modExp(int64(encrypted), keypair.private.expo, keypair.private.primes)
+	fmt.Println("Number decrypted: " + strconv.Itoa(int(decrypted)))
 }
 
 type pair struct {
@@ -28,16 +35,17 @@ type key struct {
 func genKeyPair() pair {
 	var p int64 = genPrime()
 	var q int64 = genPrime()
+	n := p * q
 	eul := (p - 1) * (q - 1)
 	e_expo := genCryptExpo(eul)
 	d_expo := genDecryptExpo(eul, e_expo)
 	return pair {
 		public: key {
-			primes: eul,
+			primes: n,
 			expo: e_expo,
 		},
 		private: key {
-			primes: eul,
+			primes: n,
 			expo: d_expo,
 		},
 	}
@@ -91,7 +99,7 @@ func testPrime(num int64) bool {
 	s, d := decompose(num - 1)
 	a := rand.Int64N(num - 4) + 2
 	x := modExp(a, d, num)
-	if x == 1 || x - 1 == 0 {
+	if x == 1 || x  == num - 1 {
 		return true
 	} else {
 		newx := x
