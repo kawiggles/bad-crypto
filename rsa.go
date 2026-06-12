@@ -1,25 +1,25 @@
 package main
 
 import (
-	"math/rand/v2"
+	"crypto/rand"
 	"math"
+	"math/big"
 	"fmt"
-	"strconv"
 )
 
 func main() {
-	keypair := genKeyPair()
-	number := rand.IntN(1000)
-	
-	fmt.Println("Key prime product: " + strconv.FormatInt(keypair.public.primes, 10))
-	fmt.Println("Public key: " + strconv.FormatInt(keypair.public.expo, 10))
-	fmt.Println("Private key: " + strconv.FormatInt(keypair.private.expo, 10))
+	text := big.NewInt(42)
+	pair := genKeyPair()
 
-	fmt.Println("Number to encrypt: " + strconv.Itoa(number))
-	encrypted := modExp(int64(number), keypair.public.expo, keypair.public.primes)
-	fmt.Println("Number encrypted: " + strconv.Itoa(int(encrypted)))
-	decrypted := modExp(int64(encrypted), keypair.private.expo, keypair.private.primes)
-	fmt.Println("Number decrypted: " + strconv.Itoa(int(decrypted)))
+	fmt.Println("Keypair:")
+	fmt.Printf("\tPrime: %d\n", pair.public.primes)
+	fmt.Printf("\tPublic Key: %d\n", pair.public.expo)
+	fmt.Printf("\tPrivate Key: %d\n", pair.private.expo)
+
+	enc := new(big.Int).Exp(text, pair.public.expo, pair.public.primes)
+	fmt.Println("Encoded message is " + enc.String())
+	dec := new(big.Int).Exp(enc, pair.private.expo, pair.private.primes)
+	fmt.Println("Decoded message is " + dec.String())
 }
 
 type pair struct {
@@ -28,17 +28,23 @@ type pair struct {
 }
 
 type key struct {
-	primes int64
-	expo int64
+	primes *big.Int
+	expo *big.Int
 }
 
 func genKeyPair() pair {
-	var p int64 = genPrime()
-	var q int64 = genPrime()
-	n := p * q
-	eul := (p - 1) * (q - 1)
+	fmt.Println("Generating prime p")
+	p := genPrime()
+	fmt.Println("Generating prime q")
+	q := genPrime()
+	fmt.Println("Primes generated")
+	n := new(big.Int).Mul(p, q)
+	pdiff := new(big.Int).Sub(p, big.NewInt(1))
+	qdiff := new(big.Int).Sub(q, big.NewInt(1))
+	eul := new(big.Int).Mul(pdiff, qdiff)
 	e_expo := genCryptExpo(eul)
-	d_expo := genDecryptExpo(eul, e_expo)
+	d_expo := new(big.Int).ModInverse(e_expo, eul)
+
 	return pair {
 		public: key {
 			primes: n,
@@ -51,63 +57,31 @@ func genKeyPair() pair {
 	}
 }
 
-// finds greatest common denominator
-func gcd(a, b int64) int64 {
-	if a == 0 {
-		return int64(b)
-	}
-	return gcd(b % a, a)
-}
-
-func extGcd(a, b int64) (int64, int64, int64) {
-	if a == 0 {
-		return b, 0, 1
-	}
-	g, x, y := extGcd(b % a, a)
-	return g, y - (b / a) * x, x
-}
-
 // chooses an encryption exponent from Euler Totient Function
-func genCryptExpo(eul int64) int64 {
+func genCryptExpo(eul *big.Int) *big.Int {
 	for {
-		expo := rand.Int64N(eul - 1) + 1
-		if gcd(expo, eul) == 1 {
+		expo, _ := rand.Int(rand.Reader, big.NewInt(math.MaxInt32))
+		if new(big.Int).GCD(nil, nil, expo, eul).Cmp(big.NewInt(1)) == 0 {
 			return expo
 		}
 	}
 }
 
-func genDecryptExpo(eul int64, e int64) int64 {
-	_, x, _ := extGcd(e, eul)
-	return (x % eul + eul) % eul
-}
-
-func modExp(base, exp, mod int64) int64 {
-	result := int64(1)
-	base %= mod
-	for exp > 0 {
-		if exp % 2 == 1 {
-			result = result * base % mod
-		}
-		exp /= 2
-		base = base * base % mod
-	}
-	return result
-}
-
-func testPrime(num int64) bool {
-	s, d := decompose(num - 1)
-	a := rand.Int64N(num - 4) + 2
-	x := modExp(a, d, num)
-	if x == 1 || x  == num - 1 {
+func testPrime(num *big.Int) bool {
+	s, d := decompose(new(big.Int).Sub(num, big.NewInt(1)))
+	diff := new(big.Int).Sub(num, big.NewInt(4))
+	a, _ := rand.Int(rand.Reader, diff)
+	a.Add(a, big.NewInt(2))
+	x := new(big.Int).Exp(a, d, num)
+	if x.Cmp(big.NewInt(1)) == 0 || x.Cmp(new(big.Int).Sub(num, big.NewInt(1))) == 0 {
 		return true
 	} else {
 		newx := x
 		for i := 1; i < s; i++ {
-			newx = modExp(newx, 2, num)
-			if newx == 1 {
+			newx = new(big.Int).Exp(newx, big.NewInt(2), num)
+			if newx.Cmp(big.NewInt(1)) == 0 {
 				return false
-			} else if int64(newx) == num - 1 {
+			} else if newx.Cmp(new(big.Int).Sub(num, big.NewInt(1))) == 0 {
 				return true
 			}
 		}
@@ -115,12 +89,12 @@ func testPrime(num int64) bool {
 	return false
 }
 
-func genPrime() int64 {
+func genPrime() *big.Int {
 	isPrime := false
-	var prime int64;
+	var prime *big.Int;
 	for isPrime == false {
 		couldBePrime := true
-		num := rand.Int64N(math.MaxInt32 - 2) + 2
+		num, _ := rand.Int(rand.Reader, big.NewInt(math.MaxInt64))
 		for i := 0; i < 10 && couldBePrime == true; i++ {
 			couldBePrime = testPrime(num)
 		}
@@ -132,14 +106,14 @@ func genPrime() int64 {
 	return prime
 }
 
-func decompose(n int64) (int, int64) {
-	if n <= 0 {
-		return 0, 0
+func decompose(n *big.Int) (int, *big.Int) {
+	if n.Cmp(big.NewInt(-1)) == -1 || n.Cmp(big.NewInt(-1)) == 0 {
+		return 0, big.NewInt(0)
 	}
-	var s int = 0
-	for n % 2 == 0 {
+	s := 0
+	for new(big.Int).Mod(n, big.NewInt(2)).Cmp(big.NewInt(0)) == 0 {
 		s++
-		n /= 2
+		n.Quo(n, big.NewInt(2))
 	}
 	return s, n
 }
